@@ -5,6 +5,8 @@
 """Tests for `bleak.backends.bumble` package, specifically connection functionality."""
 
 import pytest
+from bleak import BleakClient
+from bleak.exc import BleakError
 from bumble.gatt import Characteristic, Service
 
 from bleak_bumble.client import BleakClientBumble
@@ -32,18 +34,35 @@ async def test_service():
     conn_dev = get_device(CONN_ADDR)
     conn_dev.add_services([svc1])
     await conn_dev.power_on()
+    await conn_dev.start_advertising()
 
-    client = BleakClientBumble(CONN_ADDR, cfg=test_transport)
-    try:
-        await client.connect()
-        svc_found = False
-        for svc in client.services:
-            if svc.uuid == svc1.uuid:
-                svc_found = True
-                break
-        assert svc_found
-        val = await client.read_gatt_char(CHAR_UUID)
-        assert val == CHAR_VAL
-    finally:
-        if client.is_connected:
-            await client.disconnect()
+    client = BleakClient(CONN_ADDR, backend=BleakClientBumble, cfg=test_transport)
+    await client.connect()
+    svc_found = False
+    val = None
+    for svc in (client_services := client.services):
+        if svc.uuid == svc1.uuid:
+            svc_found = True
+            for char in svc.characteristics:
+                if char.uuid == CHAR_UUID:
+                    val = await client.read_gatt_char(char)
+                    assert val == CHAR_VAL
+                    break
+    assert svc_found
+    assert (await client._backend.get_services()) == client_services  # Check cache.
+
+    await client.disconnect()
+
+    assert not client.is_connected
+    with pytest.raises(BleakError):
+        client.mtu_size
+
+    with pytest.raises(BleakError):
+
+        async def callback(char, data):
+            pass
+
+        await client.start_notify(CHAR_UUID, callback=callback)
+
+    with pytest.raises(BleakError):
+        await client.stop_notify(CHAR_UUID)

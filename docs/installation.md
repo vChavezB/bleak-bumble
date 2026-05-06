@@ -1,30 +1,24 @@
 # Installation
 
-To install `bleak_bumble`, you need to install it along with its dependencies.
+To install `bleak_bumble` of this fork, you need to install it along with its dependencies.
 
 ## Requirements
 
-- Python >= 3.9
-- bleak >= 1.0.0, < 1.1.0
-- bumble == 0.0.211
+- Python >= 3.10
+- bleak == 3.0.1
+- bumble == 0.0.228
 
 ## Installation Options
 
-### Via pip
+### Via pip (Not available from PyPI at the moment)
 
 ```bash
-pip install bleak_bumble
+pip install -e git+https://github.com/ekspla/bleak-bumble_dev_host_mode.git#egg=bleak_bumble
 ```
 
 ### Development Installation
 
-To install for development:
-
-```bash
-git clone https://github.com/vChavezB/bleak-bumble
-cd bleak-bumble
-pip install -e .
-```
+To install for development, `git clone` or download an archive from GitHub.  
 
 ### Using Poetry
 

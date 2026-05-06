@@ -2,6 +2,8 @@
 # Copyright (c) 2024 Victor Chavez <vchavezb@protonmail.com>
 
 import logging
+import sys
+from asyncio import sleep
 from typing import Dict, Final, List, Literal, Optional, Tuple
 
 from bleak.backends.scanner import (
@@ -21,8 +23,14 @@ from bleak_bumble import (
     get_link,
     is_host_mode_enabled_from_env,
     start_transport,
+    transports,
 )
 from bleak_bumble.utils import bumble_uuid_to_str
+
+if sys.version_info < (3, 12):
+    from typing_extensions import override as override
+else:
+    from typing import override as override
 
 logger = logging.getLogger(__name__)
 
@@ -36,7 +44,9 @@ SERVICE_UUID_TYPES: Final[Tuple] = (
 )
 
 # Arbitrary BD_ADDR for the scanner device
-SCANNER_BD_ADDR = "00:00:00:00:00:00"
+# SCANNER_BD_ADDR = "00:00:00:00:00:00"
+# A static BD_ADDR. Use with suffix '/P' for public (fixed) address.
+SCANNER_BD_ADDR = "F0:F1:F2:F3:F4:F5"
 
 
 def get_local_name(adv: Advertisement) -> str:
@@ -141,7 +151,7 @@ class BleakScannerBumble(BaseBleakScanner):
     ):
         super().__init__(detection_callback, service_uuids)
 
-        self._device: Optional[Device] = None
+        self._dev: Optional[Device] = None
         self._scan_active: Final = scanning_mode == "active"
         self._cfg: Final[BumbleTransportCfg] = kwargs.get(
             "cfg", get_default_transport_cfg()
@@ -152,11 +162,13 @@ class BleakScannerBumble(BaseBleakScanner):
 
     def on_advertisement(self, advertisement: Advertisement):
         local_name = get_local_name(advertisement)
+        if not self.is_allowed_uuid(uuids := get_service_uuids(advertisement)):
+            return
         advertisement_data = AdvertisementData(
             local_name=local_name,
             manufacturer_data=get_manuf_data(advertisement),
             service_data=get_service_data(advertisement),
-            service_uuids=get_service_uuids(advertisement),
+            service_uuids=uuids,
             tx_power=advertisement.tx_power,
             rssi=advertisement.rssi,
             platform_data=(None, None),
@@ -174,27 +186,41 @@ class BleakScannerBumble(BaseBleakScanner):
     async def on_connection(self, connection):
         pass
 
+    @override
     async def start(self) -> None:
         transport = await start_transport(self._cfg, self._host_mode)
         if not self._host_mode:
-            self._device = Device("scanner", address=Address(SCANNER_BD_ADDR))
-            self._device.host = Host()
-            self._device.host.controller = Controller("scanner", link=get_link())
+            self._dev = Device("scanner", address=Address(SCANNER_BD_ADDR))
+            self._dev.host = Host()
+            self._dev.host.controller = Controller("scanner", link=get_link())
         else:
-            self._device = Device.with_hci(
+            self._dev = Device.with_hci(
                 "scanner", Address(SCANNER_BD_ADDR), transport.source, transport.sink
             )
-        self._device.on("advertisement", self.on_advertisement)
-        await self._device.power_on()
-        await self._device.start_scanning(active=self._scan_active)
+        self._dev.on("advertisement", self.on_advertisement)
+        await self._dev.power_on()
+        await self._dev.start_scanning(active=self._scan_active)
 
+    @override
     async def stop(self) -> None:
-        if self._device is None:
+        if self._dev is None:
             raise RuntimeError("Scanner not started")
-        await self._device.stop_scanning()
-        await self._device.power_off()
-        self._device = None
+        await self._dev.stop_scanning()
+        # The transport must be closed in host_mode.
+        if self._host_mode:
+            transport = transports.pop(str(self._cfg), None)
+            if transport is not None:
+                await transport.close()
+        await self._dev.power_off()
+        await sleep(1)  # Wait for stabilization.
+        self._dev = None
 
     def set_scanning_filter(self, **kwargs) -> None:
-        # Implement scanning filter setup
-        pass
+        """Implement scanning filter setup
+
+        Raises:
+            NotImplementedError:
+            This is not implemented yet.
+
+        """
+        raise NotImplementedError("set_scanning_filter is not implemented yet.")

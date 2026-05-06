@@ -61,7 +61,8 @@ from bleak_bumble.scanner import BleakScannerBumble
 from bleak_bumble.client import BleakClientBumble
 
 # Create serial transport configuration
-cfg = BumbleTransportCfg(TransportScheme.SERIAL, "/dev/ttyUSB0")
+cfg = BumbleTransportCfg(TransportScheme.SERIAL, "/dev/ttyUSB0") # For HCI H4 device
+#cfg = BumbleTransportCfg(TransportScheme.USB, "0") # For HCI H2 device
 
 # Enable host mode for physical controllers
 scanner = BleakScanner(backend=BleakScannerBumble, cfg=cfg, host_mode=True)
@@ -101,6 +102,7 @@ A minimal example for device discovery:
 
 ```python
 import asyncio
+from bleak import BleakScanner
 from bleak_bumble import BumbleTransportCfg, TransportScheme
 from bleak_bumble.scanner import BleakScannerBumble
 
@@ -110,8 +112,9 @@ async def scan_for_devices():
     async def detection_callback(device, advertisement_data):
         print(f"Found device: {device.name} ({device.address})")
     
-    scanner = BleakScannerBumble(
+    scanner = BleakScanner(
         detection_callback=detection_callback,
+        backend=BleakScannerBumble,
         cfg=cfg
     )
     

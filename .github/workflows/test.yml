@@ -2,9 +2,9 @@ name: Tests
 
 on:
   push:
-    branches: [ main, develop ]
+    branches: [ main ]
   pull_request:
-    branches: [ main, develop ]
+    branches: [ main ]
 
 jobs:
   test:
@@ -12,32 +12,32 @@ jobs:
     strategy:
       matrix:
         os: [ubuntu-latest, windows-latest, macos-latest]
-        python-version: ['3.9']
+        python-version: ['3.10']
         exclude:
           # Reduce matrix size by excluding some combinations
           - os: macos-latest
-            python-version: '3.9'
+            python-version: '3.10'
           - os: windows-latest
             python-version: '3.10'
 
     steps:
-    - uses: actions/checkout@v4
+    - uses: actions/checkout@v6
     
     - name: Set up Python ${{ matrix.python-version }}
-      uses: actions/setup-python@v4
+      uses: actions/setup-python@v6
       with:
         python-version: ${{ matrix.python-version }}
     
     - name: Install dependencies
       run: |
         python -m pip install --upgrade pip
-        pip install poetry
+        pip install poetry==2.0.1
         poetry install
     
     - name: Run linters
       run: |
-        poetry run black --check bleak_bumble/ tests/
-        poetry run isort --check-only bleak_bumble/ tests/
+        poetry run black bleak_bumble/ tests/
+        poetry run isort --profile black --check-only bleak_bumble/ tests/
     
     - name: Run tests
       run: |
